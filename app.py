@@ -1,3 +1,4 @@
+import base64
 import streamlit as st, pandas as pd
 import engine as E
 
@@ -38,11 +39,11 @@ if "df" in st.session_state:
     st.subheader("2. Most similar past quotations")
     st.dataframe(pd.DataFrame([{"Quote": h["id"], "Match": f"{s:.0%}", "Type": h["type"], "Finish": h["finish"],
                                 "Area": h["area"], "Date": h["date"], "Subtotal AED": f"{h['subtotal']:,.0f}"} for s, h in top]),
-                 hide_index=True, use_container_width=True)
+                 hide_index=True)
     st.caption(f"Base quote: **{top[0][1]['id']}** ({top[0][0]:.0%} match). Quantities scaled by area; rates refreshed from the current rate card.")
 
     st.subheader("3. Draft quotation (editable)")
-    ed = st.data_editor(df, hide_index=True, use_container_width=True,
+    ed = st.data_editor(df, hide_index=True,
                         disabled=["Code", "Category", "Description", "Unit", "Amount", "Status", "Prev Qty", "Prev Rate"])
     ed["Amount"] = (ed["Qty"] * ed["Rate"]).round(2)
     tot = E.totals(ed, margin, disc)
@@ -52,8 +53,30 @@ if "df" in st.session_state:
         for f in E.flags(ed, spec, H, tot) or ["✅ No issues found"]: st.write(f)
         n = (ed.Status != "Same").sum(); st.info(f"{len(ed) - n} of {len(ed)} lines identical to the closest past quote; {n} adapted or new.")
     with right:
-        for k, v in tot.items(): st.metric(k, f"{v:,.0f}") if k.startswith("TOTAL") else st.write(f"{k}: **{v:,.0f}**")
-    fn = f"Quotation_{st.session_state.client.replace(' ', '_')}"
+        for k, v in tot.items():
+            st.markdown(f"### {k}: {v:,.0f}" if k.startswith("TOTAL") else f"{k}: **{v:,.0f}**")
+    client = st.session_state.client; fn = f"Quotation_{client.replace(' ', '_')}"
+    pdf = E.to_pdf(ed, tot, spec, client); xl = E.to_excel(ed, tot, spec, client)
+    st.subheader("4. Review, download & send")
     d1, d2 = st.columns(2)
-    d1.download_button("📄 Download client PDF", E.to_pdf(ed, tot, spec, st.session_state.client), fn + ".pdf", "application/pdf", type="primary")
-    d2.download_button("📊 Download Excel BOQ (internal)", E.to_excel(ed, tot, spec, st.session_state.client), fn + ".xlsx")
+    d1.download_button("📄 Download client PDF", pdf, fn + ".pdf", "application/pdf", type="primary")
+    d2.download_button("📊 Download Excel BOQ (internal)", xl, fn + ".xlsx")
+    with st.expander("👁️ Preview client PDF"):
+        b64 = base64.b64encode(pdf).decode()
+        try: st.pdf(pdf, height=680)
+        except Exception: st.markdown(f'<iframe src="data:application/pdf;base64,{b64}" width="100%" height="680" style="border:0"></iframe>', unsafe_allow_html=True)
+        st.caption("If the preview is blank in your browser, use the Download button.")
+    with st.expander("✉️ Send to client by email"):
+        to = st.text_input("Client email", placeholder="client@company.com")
+        subj = st.text_input("Subject", f"Quotation - {spec['type']} fit-out - {client}")
+        body = st.text_area("Message", f"Dear {client},\n\nPlease find attached our quotation for your {spec['type'].lower()} fit-out project.\n\nKindly let us know if you have any questions.\n\nBest regards,\n{E.COMPANY['name']}", height=160)
+        with_xl = st.checkbox("Also attach Excel BOQ", False)
+        if st.button("📤 Send quotation"):
+            try: cfg = dict(st.secrets["smtp"])
+            except Exception: cfg = None
+            files = [(fn + ".pdf", pdf, "application/pdf")] + ([(fn + ".xlsx", xl, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")] if with_xl else [])
+            if not to: st.warning("Enter the client's email address.")
+            elif not cfg: st.info(f"Demo mode: no mail server is connected, so nothing was sent. In production this sends to {to} from the company mailbox with the PDF attached.")
+            else:
+                try: E.send_email(to, subj, body, files, cfg); st.success(f"Sent to {to}")
+                except Exception as e: st.error(f"Email failed: {e}")
