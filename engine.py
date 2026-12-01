@@ -15,6 +15,7 @@ CAT = {
  "WAL-PAN": ("Timber veneer wall paneling", "sqm", 420, 0.25, "Finishes", ["paneling", "veneer", "feature wall"]),
  "PAR-GYP": ("Gypsum partition, double skin", "sqm", 145, 0.5, "Partitions", ["partition"]),
  "PAR-GLS": ("Tempered glass partition 12mm", "sqm", 520, 0.1, "Partitions", ["glass"]),
+ "ALU-GLZ": ("Aluminium & glazing works (shopfront / doors)", "sqm", 650, 0.06, "Glass & Aluminium", ["aluminium", "aluminum", "glazing", "shopfront", "storefront"]),
  "DOR-WOD": ("Solid-core timber door with ironmongery", "nos", 2400, 0.03, "Doors", ["door"]),
  "JOI-WRD": ("Built-in wardrobe", "lm", 1800, 0.03, "Joinery", ["wardrobe"]),
  "JOI-CTR": ("Reception / service counter", "ls", 9500, None, "Joinery", ["reception", "counter"]),
@@ -31,7 +32,8 @@ CAT = {
 CORE = ["PRE-PRL", "CLN-FIN", "CEI-GYP", "WAL-PNT", "ELE-LGT", "ELE-PWR"]
 TYPES = {
  "Office": CORE + ["FLR-VIN", "PAR-GYP", "PAR-GLS", "DOR-WOD", "HVC-DUC", "FIR-SPR", "JOI-CTR", "JOI-KIT", "SIG-SGN", "FUR-LSE"],
- "Retail": CORE + ["FLR-POR", "WAL-PAN", "HVC-DUC", "FIR-SPR", "JOI-CTR", "SIG-SGN"],
+ "Hospitality": CORE + ["FLR-POR", "FLR-WOD", "WAL-PAN", "ALU-GLZ", "HVC-DUC", "FIR-SPR", "PLM-FIX", "JOI-CTR", "FUR-LSE", "SIG-SGN"],
+ "Retail": CORE + ["FLR-POR", "WAL-PAN", "ALU-GLZ", "HVC-DUC", "FIR-SPR", "JOI-CTR", "SIG-SGN"],
  "Restaurant": CORE + ["FLR-POR", "WAL-PAN", "HVC-DUC", "FIR-SPR", "PLM-FIX", "JOI-KIT", "JOI-CTR", "SIG-SGN", "FUR-LSE"],
  "Villa": CORE + ["FLR-POR", "FLR-WOD", "WAL-PAN", "DOR-WOD", "JOI-WRD", "JOI-KIT", "HVC-DUC", "PLM-FIX", "FUR-LSE"],
  "Clinic": CORE + ["FLR-VIN", "PAR-GYP", "DOR-WOD", "HVC-DUC", "FIR-SPR", "PLM-FIX", "JOI-CTR"],
@@ -43,7 +45,7 @@ def default_qty(code, area):
     f = CAT[code][3]
     return 1 if f is None else max(1, round(f * area))
 
-def generate_history(n=30, seed=7):
+def generate_history(n=40, seed=7):
     rnd, out = random.Random(seed), []
     for i in range(n):
         t = rnd.choice(list(TYPES)); fin = rnd.choice(list(FINISH)); area = rnd.randint(60, 600)
@@ -75,7 +77,7 @@ def parse_brief(text):
         except Exception:
             pass
     t = text.lower(); spec = {"type": "Office", "finish": "Standard", "area": 150, "scope": []}
-    for k, kws in {"Retail": ["retail", "shop", "store", "boutique"], "Restaurant": ["restaurant", "cafe", "café", "diner"],
+    for k, kws in {"Hospitality": ["hotel", "lounge", "hospitality"], "Retail": ["retail", "shop", "store", "boutique", "showroom", "mall"], "Restaurant": ["restaurant", "cafe", "café", "diner", "f&b"],
                    "Villa": ["villa", "home", "apartment", "residential"], "Clinic": ["clinic", "dental", "medical"],
                    "Office": ["office", "workspace"]}.items():
         if any(w in t for w in kws): spec["type"] = k; break
@@ -147,8 +149,9 @@ def to_excel(df, tot, spec, client="Client"):
     b = io.BytesIO(); wb.save(b); return b.getvalue()
 
 # ---------- Branded PDF ----------
-COMPANY = {"name": "BLUE CAMEL LLC", "tagline": "Interior Design & Fit-Out", "address": "Dubai, United Arab Emirates",
-           "contact": "info@bluecamel.example | +971 4 000 0000", "color": "#1F3A5F"}  # edit to match their brand
+COMPANY = {"name": "BLUE CAMEL", "short": "Blue Camel", "tagline": "Interior Design & Fit Out",
+           "address": "Umm Hurrair 2, R338 Building, Oud Metha Offices, 4th Floor, Office 421 &amp; 422, P.O. Box 102728, Dubai, UAE",
+           "contact": "Tel: +971 4 324 8008 | Fax: +971 4 324 5885 | bluecamel.net", "color": "#1F3A5F"}  # add logo.png next to app.py to show their logo
 TERMS = ["Validity: 30 days from the date of this quotation.",
          "Payment: 50% advance, 40% progress billing, 10% on handover.",
          "Exclusions: authority/landlord fees and NOC charges, furniture not listed, and any variation not stated above.",
@@ -166,7 +169,12 @@ def to_pdf(df, tot, spec, client="Client"):
     h = ParagraphStyle("h", parent=ss["Normal"], fontSize=20, textColor=brand, fontName="Helvetica-Bold")
     today = dt.date(2026, 11, 30); qno = f"BC-Q-{today:%Y%m%d}-{abs(hash(client)) % 900 + 100}"
     buf = io.BytesIO(); doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=15*mm, rightMargin=15*mm, topMargin=12*mm, bottomMargin=15*mm)
-    el = [Table([[Paragraph(COMPANY["name"], h), Paragraph(f"<b>QUOTATION</b><br/>No: {qno}<br/>Date: {today:%d %b %Y}<br/>Valid until: {today + dt.timedelta(days=30):%d %b %Y}", sm)],
+    left = Paragraph(COMPANY["name"], h)
+    if os.path.exists("logo.png"):
+        from reportlab.lib.utils import ImageReader
+        from reportlab.platypus import Image
+        iw, ih = ImageReader("logo.png").getSize(); left = Image("logo.png", width=50*mm, height=50*mm*ih/iw)
+    el = [Table([[left, Paragraph(f"<b>QUOTATION</b><br/>No: {qno}<br/>Date: {today:%d %b %Y}<br/>Valid until: {today + dt.timedelta(days=30):%d %b %Y}", sm)],
                  [Paragraph(f"{COMPANY['tagline']}<br/>{COMPANY['address']}<br/>{COMPANY['contact']}", sm), ""]],
                 colWidths=[110*mm, 70*mm], style=[("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, -1), (-1, -1), 1.5, brand)]),
           Spacer(1, 6*mm),
@@ -189,7 +197,7 @@ def to_pdf(df, tot, spec, client="Client"):
                             ("BACKGROUND", (0, -1), (-1, -1), brand), ("TEXTCOLOR", (0, -1), (-1, -1), colors.white)]))
     el += [tt, Spacer(1, 8*mm), Paragraph("<b>Terms &amp; Conditions</b>", ss["Normal"])]
     el += [Paragraph(f"{i}. {x}", sm) for i, x in enumerate(TERMS, 1)]
-    el += [Spacer(1, 14*mm), Table([["For Blue Camel LLC", "Accepted by client"], ["\n\n______________________", "\n\n______________________"], ["Name / Signature / Stamp", "Name / Signature / Date"]],
+    el += [Spacer(1, 14*mm), Table([[f"For {COMPANY['short']}", "Accepted by client"], ["\n\n______________________", "\n\n______________________"], ["Name / Signature / Stamp", "Name / Signature / Date"]],
                                    colWidths=[90*mm, 90*mm], style=[("FONTSIZE", (0, 0), (-1, -1), 8)])]
     doc.build(el); return buf.getvalue()
 
