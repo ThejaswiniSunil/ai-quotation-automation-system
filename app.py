@@ -3,8 +3,8 @@ import streamlit as st, pandas as pd
 import engine as E
 
 st.set_page_config(page_title="Auto Quotation", page_icon="🏗️", layout="wide")
-st.title(f"🏗️ {E.COMPANY.get('short', 'Blue Camel')} | Automatic Quotation System")
-st.caption("Retrieves similar past quotations, adapts the BOQ, prices from the current rate card, and flags risks.")
+import theme; theme.apply()
+theme.hero("Automatic Quotation System", "Draft quotations from your own history: similar past projects, adapted quantities, supplier-based pricing and a client-ready PDF.")
 
 @st.cache_data
 def hist(): return E.generate_history()
