@@ -3,7 +3,7 @@ import streamlit as st, pandas as pd
 import engine as E
 
 st.set_page_config(page_title="Auto Quotation", page_icon="🏗️", layout="wide")
-st.title(f"🏗️ {E.COMPANY['short']} | Automatic Quotation System")
+st.title(f"🏗️ {E.COMPANY.get('short', 'Blue Camel')} | Automatic Quotation System")
 st.caption("Retrieves similar past quotations, adapts the BOQ, prices from the current rate card, and flags risks.")
 
 @st.cache_data
@@ -92,7 +92,7 @@ if "df" in st.session_state:
     with st.expander("✉️ Send to client by email"):
         to = st.text_input("Client email", placeholder="client@company.com")
         subj = st.text_input("Subject", f"Quotation - {spec['type']} fit-out - {client}")
-        body = st.text_area("Message", f"Dear {client},\n\nPlease find attached our quotation for your {spec['type'].lower()} fit-out project.\n\nKindly let us know if you have any questions.\n\nBest regards,\n{E.COMPANY['short']} {E.COMPANY['tagline']}", height=160)
+        body = st.text_area("Message", f"Dear {client},\n\nPlease find attached our quotation for your {spec['type'].lower()} fit-out project.\n\nKindly let us know if you have any questions.\n\nBest regards,\n{E.COMPANY.get('short', 'Blue Camel')} {E.COMPANY.get('tagline', 'Interior Design & Fit Out')}", height=160)
         with_xl = st.checkbox("Also attach Excel BOQ", False)
         if st.button("📤 Send quotation"):
             try: cfg = dict(st.secrets["smtp"])
