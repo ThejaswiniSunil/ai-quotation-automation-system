@@ -1,7 +1,8 @@
+import theme
 import streamlit as st, pandas as pd
 st.set_page_config(page_title="Roadmap", page_icon="🗺️", layout="wide")
-st.title("🗺️ From demo to production")
-st.caption("What this prototype proves, and what comes next once it runs on real company data.")
+theme.apply()
+theme.hero("From Demo to Production", "What this prototype proves, and what comes next once it runs on real company data.")
 st.dataframe(pd.DataFrame([
  {"Phase": "1. Pilot on real data", "What happens": "Load 20-30 past quotations and recent LPOs; match item names and the PDF template", "Outcome": "Measure how close drafts are to what was actually sent", "Duration": "2-3 weeks"},
  {"Phase": "2. Estimator workflow", "What happens": "Logins, manager approval, version history, saved quotes in a database", "Outcome": "Used daily by the estimating team with an audit trail", "Duration": "3-4 weeks"},
