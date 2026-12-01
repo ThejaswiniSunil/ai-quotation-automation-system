@@ -97,11 +97,11 @@ def similar(spec, history, k=3):
         res.append((round(s, 3), h))
     return sorted(res, key=lambda x: -x[0])[:k]
 
-def build_quote(spec, history):
+def build_quote(spec, history, rates=None):
     top = similar(spec, history); base = top[0][1]; ratio = spec["area"] / base["area"]; prev = {l["code"]: l for l in base["lines"]}
     codes = list(prev) + [c for c in spec["scope"] if c not in prev]; lines = []
     for c in codes:
-        d, unit, br, _, cat, _ = CAT[c]; rate = round(br * FINISH[spec["finish"]], 2)
+        d, unit, br, _, cat, _ = CAT[c]; rate = round((rates or {}).get(c, br) * FINISH[spec["finish"]], 2)
         if c in prev:
             qty = max(1, round(prev[c]["qty"] * (ratio if CAT[c][3] is not None else 1)))
             pq, pr = prev[c]["qty"], prev[c]["rate"]
@@ -202,3 +202,78 @@ def send_email(to, subject, body, attachments, cfg):
         a, b = mime.split("/"); m.add_attachment(data, maintype=a, subtype=b, filename=name)
     with smtplib.SMTP(cfg["host"], int(cfg.get("port", 587))) as s:
         s.starttls(); s.login(cfg["user"], cfg["password"]); s.send_message(m)
+
+# ---------- Procurement (LPO) intelligence ----------
+MAT_SHARE = 0.55  # material cost is ~55% of the installed rate in the rate card
+MATERIALS = {  # code: (material, suppliers)
+ "CEI-GYP": ("Gypsum board & framing", ["Emirates Gypsum Trading", "Gulf Building Materials", "Metro Paints & Boards"]),
+ "PAR-GYP": ("Partition boards & studs", ["Emirates Gypsum Trading", "Gulf Building Materials"]),
+ "FLR-POR": ("Porcelain tiles", ["Al Noor Tiles LLC", "Gulf Building Materials", "Stone House Trading"]),
+ "FLR-VIN": ("Vinyl / LVT planks", ["Al Noor Tiles LLC", "Floorline FZE"]),
+ "FLR-WOD": ("Engineered timber flooring", ["Dubai Timber House", "Floorline FZE"]),
+ "WAL-PNT": ("Emulsion paint", ["Metro Paints & Boards", "Gulf Building Materials", "Colour Palace Trading"]),
+ "WAL-PAN": ("Timber veneer panels", ["Dubai Timber House", "Stone House Trading"]),
+ "PAR-GLS": ("Tempered glass 12mm", ["Prime Glass FZE", "Al Safa Glass"]),
+ "DOR-WOD": ("Solid-core timber doors", ["Dubai Timber House", "Prime Doors LLC"]),
+ "ELE-LGT": ("LED fittings", ["Sparks Electrical Supplies", "Falcon Lighting"]),
+ "ELE-PWR": ("Wiring devices & cables", ["Sparks Electrical Supplies", "Falcon Lighting"]),
+ "HVC-DUC": ("Ducting & diffusers", ["Falcon HVAC Supplies", "Cool Air Trading"]),
+}
+
+def generate_lpos(n=140, seed=11):
+    rnd = random.Random(seed); today = dt.date(2026, 11, 30)
+    trend = {c: rnd.uniform(-0.002, 0.013) for c in MATERIALS}
+    fac = {(c, s): rnd.uniform(0.92, 1.10) for c, (_, ss) in MATERIALS.items() for s in ss}
+    by_sup = {}
+    for c, (_, ss) in MATERIALS.items():
+        for s in ss: by_sup.setdefault(s, []).append(c)
+    rows = []
+    for age in sorted((rnd.randint(0, 540) for _ in range(n)), reverse=True):
+        d = today - dt.timedelta(days=age); mo = (540 - age) / 30; sup = rnd.choice(list(by_sup)); no = f"LPO-{3100 + len(rows) // 2}"
+        for c in rnd.sample(by_sup[sup], min(len(by_sup[sup]), rnd.randint(1, 3))):
+            p = CAT[c][2] * MAT_SHARE * fac[(c, sup)] * (1 + trend[c] * mo) * rnd.uniform(0.98, 1.02)
+            rows.append({"lpo_no": no, "date": d.isoformat(), "supplier": sup, "code": c, "material": MATERIALS[c][0],
+                         "unit": CAT[c][1], "qty": rnd.randint(40, 800), "unit_price": round(p, 2)})
+    return pd.DataFrame(rows)
+
+def price_summary(df, months=12):
+    d = df.copy(); d["date"] = pd.to_datetime(d["date"]); d = d[d["date"] >= pd.Timestamp("2026-11-30") - pd.DateOffset(months=months)]; out = []
+    for c, g in d.groupby("code"):
+        g = g.sort_values("date"); last, lo, hi = g.iloc[-1], g.loc[g.unit_price.idxmin()], g.loc[g.unit_price.idxmax()]
+        prior = g.iloc[:-1].unit_price.mean() if len(g) > 1 else last.unit_price
+        out.append({"Code": c, "Material": last.material, "Unit": last.unit, "Latest": round(last.unit_price, 2), "Latest supplier": last.supplier,
+                    "Last bought": last.date.date(), "Lowest": round(lo.unit_price, 2), "Lowest supplier": lo.supplier,
+                    "Highest": round(hi.unit_price, 2), "Highest supplier": hi.supplier, "Average": round(g.unit_price.mean(), 2),
+                    "Suppliers": g.supplier.nunique(), "vs avg %": round((last.unit_price / prior - 1) * 100, 1)})
+    return pd.DataFrame(out)
+
+def proc_rates(df, mode):
+    """Quote base rate per code from supplier prices: material price / material share of installed rate."""
+    col = {"Latest supplier price": "Latest", "Average (12m)": "Average", "Lowest (12m)": "Lowest"}[mode]
+    return {r["Code"]: round(r[col] / MAT_SHARE, 2) for _, r in price_summary(df).iterrows()}
+
+def match_code(name):
+    w = set(re.findall(r"[a-z0-9]+", name.lower())); best, sc = "OTHER", 0
+    for c, (m, _) in MATERIALS.items():
+        s = len(w & set(re.findall(r"[a-z0-9]+", (m + " " + CAT[c][0]).lower())))
+        if s > sc: best, sc = c, s
+    return best
+
+SAMPLE_LPO = {"lpo_no": "LPO-3999", "date": "2026-11-28", "supplier": "Emirates Gypsum Trading",
+              "lines": [{"material": "Gypsum board 12.5mm & framing", "unit": "sqm", "qty": 300, "unit_price": 61.5},
+                        {"material": "Partition boards and studs", "unit": "sqm", "qty": 150, "unit_price": 66.0}]}
+
+def extract_lpo(data=None, filename="", sample=False):
+    """Read an LPO (PDF / image / Excel / CSV) with Claude; sample=True simulates the extraction."""
+    if sample: d = SAMPLE_LPO
+    else:
+        import anthropic, base64
+        ext = filename.lower().rsplit(".", 1)[-1]; b64 = base64.b64encode(data).decode()
+        if ext == "pdf": block = {"type": "document", "source": {"type": "base64", "media_type": "application/pdf", "data": b64}}
+        elif ext in ("png", "jpg", "jpeg"): block = {"type": "image", "source": {"type": "base64", "media_type": "image/" + ("jpeg" if ext == "jpg" else ext), "data": b64}}
+        else: block = {"type": "text", "text": (pd.read_excel(io.BytesIO(data)) if ext.startswith("xls") else pd.read_csv(io.BytesIO(data))).to_csv(index=False)}
+        msg = anthropic.Anthropic().messages.create(model="claude-sonnet-5-5", max_tokens=1500, messages=[{"role": "user", "content": [block, {"type": "text",
+              "text": 'Extract this purchase order. Return ONLY JSON: {"lpo_no": str, "date": "YYYY-MM-DD", "supplier": str, "lines": [{"material": str, "unit": str, "qty": number, "unit_price": number}]}'}]}])
+        d = json.loads(re.sub(r"```json|```", "", msg.content[0].text).strip())
+    return pd.DataFrame([{"lpo_no": d["lpo_no"], "date": d["date"], "supplier": d["supplier"], "code": match_code(l["material"]), "material": l["material"],
+                          "unit": l["unit"], "qty": l["qty"], "unit_price": l["unit_price"]} for l in d["lines"]])
