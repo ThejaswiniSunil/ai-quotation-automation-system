@@ -3,7 +3,7 @@ import streamlit as st, pandas as pd
 import engine as E
 
 st.set_page_config(page_title="Auto Quotation", page_icon="🏗️", layout="wide")
-st.title(f"🏗️ {E.COMPANY['name']} | Automatic Quotation System")
+st.title(f"🏗️ {E.COMPANY['short']} | Automatic Quotation System")
 st.caption("Retrieves similar past quotations, adapts the BOQ, prices from the current rate card, and flags risks.")
 
 @st.cache_data
@@ -32,14 +32,14 @@ def get_rates():
     return E.proc_rates(st.session_state.lpos, price_mode)
 
 BRIEFS = {
- "Premium office (320 sqm)": "Premium office fit-out, 320 sqm. Gypsum ceiling, vinyl flooring, glass partitions, reception counter, pantry, LED lighting and signage.",
+ "Corporate office, Media City (400 sqm)": "Premium corporate office fit-out in Media City, 400 sqm. Gypsum ceiling, vinyl flooring, glass partitions, reception counter, pantry, LED lighting, power and data points and signage.",
+ "Boutique retail, mall unit (150 sqm)": "Luxury boutique retail fit-out in a mall, 150 sqm. Porcelain flooring, feature wall paneling, aluminium shopfront glazing, reception counter, LED lighting, signage and fire sprinkler modification.",
+ "Cafe / F&B outlet (180 sqm)": "Premium cafe fit-out, 180 sqm. Gypsum ceiling, porcelain tiles, kitchen joinery, plumbing fixtures, LED lighting, HVAC ducting, furniture and signage.",
+ "Hotel VIP lounge (250 sqm)": "Luxury hotel VIP lounge fit-out, 250 sqm. Timber flooring, feature wall paneling, gypsum ceiling, reception counter, furniture, LED lighting, AC ducting and signage.",
  "Luxury villa (450 sqm)": "Luxury villa interior, 450 sqm. Porcelain and timber flooring, feature wall paneling, built-in wardrobes, kitchen joinery, bathroom fixtures, LED lighting, AC ducting and furniture.",
- "Retail boutique (120 sqm)": "Premium retail boutique, 120 sqm. Porcelain flooring, feature wall paneling, reception counter, LED lighting, signage and fire sprinkler modification.",
- "Restaurant (200 sqm)": "Restaurant fit-out, 200 sqm, standard finish. Gypsum ceiling, porcelain tiles, kitchen joinery, plumbing fixtures, LED lighting, HVAC and signage.",
- "Dental clinic (90 sqm)": "Premium dental clinic, 90 sqm. Vinyl flooring, partitions, doors, plumbing fixtures, reception counter, LED lighting and AC ducting.",
 }
 def _pick(): st.session_state.brief = BRIEFS[st.session_state.demo]
-if "brief" not in st.session_state: st.session_state.brief = BRIEFS["Premium office (320 sqm)"]
+if "brief" not in st.session_state: st.session_state.brief = BRIEFS["Corporate office, Media City (400 sqm)"]
 st.selectbox("Load an example brief", list(BRIEFS), key="demo", on_change=_pick)
 brief = st.text_area("Client brief (paste or type)", key="brief", height=110)
 client = st.text_input("Client name", "ABC Trading LLC")
@@ -92,7 +92,7 @@ if "df" in st.session_state:
     with st.expander("✉️ Send to client by email"):
         to = st.text_input("Client email", placeholder="client@company.com")
         subj = st.text_input("Subject", f"Quotation - {spec['type']} fit-out - {client}")
-        body = st.text_area("Message", f"Dear {client},\n\nPlease find attached our quotation for your {spec['type'].lower()} fit-out project.\n\nKindly let us know if you have any questions.\n\nBest regards,\n{E.COMPANY['name']}", height=160)
+        body = st.text_area("Message", f"Dear {client},\n\nPlease find attached our quotation for your {spec['type'].lower()} fit-out project.\n\nKindly let us know if you have any questions.\n\nBest regards,\n{E.COMPANY['short']} {E.COMPANY['tagline']}", height=160)
         with_xl = st.checkbox("Also attach Excel BOQ", False)
         if st.button("📤 Send quotation"):
             try: cfg = dict(st.secrets["smtp"])
