@@ -151,7 +151,7 @@ def to_excel(df, tot, spec, client="Client"):
 # ---------- Branded PDF ----------
 COMPANY = {"name": "BLUE CAMEL", "short": "Blue Camel", "tagline": "Interior Design & Fit Out",
            "address": "Umm Hurrair 2, R338 Building, Oud Metha Offices, 4th Floor, Office 421 &amp; 422, P.O. Box 102728, Dubai, UAE",
-           "contact": "Tel: +971 4 324 8008 | Fax: +971 4 324 5885 | bluecamel.net", "color": "#1F3A5F"}  # add logo.png next to app.py to show their logo
+           "contact": "Tel: +971 4 324 8008 | Fax: +971 4 324 5885 | bluecamel.net", "color": "#2B3456"}  # add logo.png next to app.py to show their logo
 TERMS = ["Validity: 30 days from the date of this quotation.",
          "Payment: 50% advance, 40% progress billing, 10% on handover.",
          "Exclusions: authority/landlord fees and NOC charges, furniture not listed, and any variation not stated above.",
