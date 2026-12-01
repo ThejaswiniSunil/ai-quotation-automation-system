@@ -3,7 +3,7 @@ import streamlit as st, pandas as pd
 import engine as E
 
 st.set_page_config(page_title="Auto Quotation", page_icon="🏗️", layout="wide")
-st.title("🏗️ Automatic Quotation System")
+st.title(f"🏗️ {E.COMPANY['name']} | Automatic Quotation System")
 st.caption("Retrieves similar past quotations, adapts the BOQ, prices from the current rate card, and flags risks.")
 
 @st.cache_data
@@ -14,16 +14,39 @@ with st.sidebar:
     st.header("Pricing controls")
     margin = st.slider("Margin %", 0, 40, 15) / 100
     disc = st.slider("Discount %", 0, 20, 0) / 100
+    price_mode = st.selectbox("Material pricing", ["Rate card", "Latest supplier price", "Average (12m)", "Lowest (12m)"], help="Supplier options use the LPO data on the Procurement page")
     st.metric("Past quotations in memory", len(H))
+    with st.expander("⏱️ Time & cost saved (enter their numbers)"):
+        qpw = st.number_input("Quotations sent per week", 1, 200, 10)
+        hrs = st.number_input("Hours per quotation today", 0.5, 40.0, 3.0, 0.5)
+        mins = st.number_input("Minutes to review a system draft", 5, 300, 30, 5)
+        rate_h = st.number_input("Estimator cost per hour (AED)", 20, 1000, 150, 10)
+        saved = max(0.0, hrs - mins / 60) * qpw
+        st.markdown(f"**{saved:,.0f} hours saved per week**  \n**{saved * 48:,.0f} hours per year**  \n**AED {saved * 48 * rate_h:,.0f} per year**")
+        st.caption("Estimate from the numbers above, over 48 working weeks. Not a guarantee.")
     st.caption("Demo runs on synthetic history. Replace generate_history() with their real quotations.")
 
-EX = "Premium office fit-out, 320 sqm. Gypsum ceiling, vinyl flooring, glass partitions, reception counter, pantry, LED lighting and signage."
-brief = st.text_area("Client brief", EX, height=110)
+def get_rates():
+    if price_mode == "Rate card": return None
+    if "lpos" not in st.session_state: st.session_state.lpos = E.generate_lpos()
+    return E.proc_rates(st.session_state.lpos, price_mode)
+
+BRIEFS = {
+ "Premium office (320 sqm)": "Premium office fit-out, 320 sqm. Gypsum ceiling, vinyl flooring, glass partitions, reception counter, pantry, LED lighting and signage.",
+ "Luxury villa (450 sqm)": "Luxury villa interior, 450 sqm. Porcelain and timber flooring, feature wall paneling, built-in wardrobes, kitchen joinery, bathroom fixtures, LED lighting, AC ducting and furniture.",
+ "Retail boutique (120 sqm)": "Premium retail boutique, 120 sqm. Porcelain flooring, feature wall paneling, reception counter, LED lighting, signage and fire sprinkler modification.",
+ "Restaurant (200 sqm)": "Restaurant fit-out, 200 sqm, standard finish. Gypsum ceiling, porcelain tiles, kitchen joinery, plumbing fixtures, LED lighting, HVAC and signage.",
+ "Dental clinic (90 sqm)": "Premium dental clinic, 90 sqm. Vinyl flooring, partitions, doors, plumbing fixtures, reception counter, LED lighting and AC ducting.",
+}
+def _pick(): st.session_state.brief = BRIEFS[st.session_state.demo]
+if "brief" not in st.session_state: st.session_state.brief = BRIEFS["Premium office (320 sqm)"]
+st.selectbox("Load an example brief", list(BRIEFS), key="demo", on_change=_pick)
+brief = st.text_area("Client brief (paste or type)", key="brief", height=110)
 client = st.text_input("Client name", "ABC Trading LLC")
 
 if st.button("⚡ Generate quotation", type="primary"):
     spec, how = E.parse_brief(brief); st.session_state.update(spec=spec, how=how, client=client)
-    df, top = E.build_quote(spec, H); st.session_state.update(df=df, top=top)
+    df, top = E.build_quote(spec, H, get_rates()); st.session_state.update(df=df, top=top)
 
 if "df" in st.session_state:
     spec, df, top = st.session_state.spec, st.session_state.df, st.session_state.top
@@ -34,13 +57,13 @@ if "df" in st.session_state:
     spec["area"] = c[2].number_input("Area (sqm)", 10, 5000, int(spec["area"]))
     c[3].write("**Scope detected**"); c[3].write(", ".join(spec["scope"]) or "none, using closest past quote")
     if st.button("🔄 Re-run with edited brief"):
-        st.session_state.df, st.session_state.top = E.build_quote(spec, H); st.rerun()
+        st.session_state.df, st.session_state.top = E.build_quote(spec, H, get_rates()); st.rerun()
 
     st.subheader("2. Most similar past quotations")
     st.dataframe(pd.DataFrame([{"Quote": h["id"], "Match": f"{s:.0%}", "Type": h["type"], "Finish": h["finish"],
                                 "Area": h["area"], "Date": h["date"], "Subtotal AED": f"{h['subtotal']:,.0f}"} for s, h in top]),
                  hide_index=True)
-    st.caption(f"Base quote: **{top[0][1]['id']}** ({top[0][0]:.0%} match). Quantities scaled by area; rates refreshed from the current rate card.")
+    st.caption(f"Base quote: **{top[0][1]['id']}** ({top[0][0]:.0%} match). Quantities scaled by area; rates from: {price_mode}.")
 
     st.subheader("3. Draft quotation (editable)")
     ed = st.data_editor(df, hide_index=True,
