@@ -1,10 +1,11 @@
 import os
+import theme
 import streamlit as st, pandas as pd
 import engine as E
 
 st.set_page_config(page_title="Procurement", page_icon="🧾", layout="wide")
-st.title("🧾 Procurement Intelligence")
-st.caption("Supplier prices collected from LPOs: latest, lowest, highest and trend per material. These prices can drive the quotation rates.")
+theme.apply()
+theme.hero("Procurement Intelligence", "Supplier prices collected from LPOs: latest, lowest, highest and trend per material. These prices can drive the quotation rates.")
 if "lpos" not in st.session_state: st.session_state.lpos = E.generate_lpos()
 L = st.session_state.lpos
 months = st.sidebar.slider("Look-back (months)", 3, 18, 12)
