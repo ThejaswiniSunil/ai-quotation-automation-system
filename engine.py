@@ -192,3 +192,13 @@ def to_pdf(df, tot, spec, client="Client"):
     el += [Spacer(1, 14*mm), Table([["For Blue Camel LLC", "Accepted by client"], ["\n\n______________________", "\n\n______________________"], ["Name / Signature / Stamp", "Name / Signature / Date"]],
                                    colWidths=[90*mm, 90*mm], style=[("FONTSIZE", (0, 0), (-1, -1), 8)])]
     doc.build(el); return buf.getvalue()
+
+def send_email(to, subject, body, attachments, cfg):
+    """attachments: [(filename, bytes, 'application/pdf'), ...]; cfg: host, port, user, password"""
+    import smtplib
+    from email.message import EmailMessage
+    m = EmailMessage(); m["From"] = cfg["user"]; m["To"] = to; m["Subject"] = subject; m.set_content(body)
+    for name, data, mime in attachments:
+        a, b = mime.split("/"); m.add_attachment(data, maintype=a, subtype=b, filename=name)
+    with smtplib.SMTP(cfg["host"], int(cfg.get("port", 587))) as s:
+        s.starttls(); s.login(cfg["user"], cfg["password"]); s.send_message(m)
